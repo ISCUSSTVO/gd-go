@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>GeoDome VPN — переход…</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0d0d0d;
+      color: #f4f4f5;
+      font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: #171717;
+      border: 1px solid #2a2a2a;
+      border-radius: 16px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+    .brand {
+      font-weight: 800;
+      letter-spacing: .04em;
+      font-size: 18px;
+      margin-bottom: 14px;
+    }
+    .brand span { color: #f97316; }
+    .spinner {
+      width: 28px;
+      height: 28px;
+      margin: 0 auto 14px;
+      border: 3px solid #2a2a2a;
+      border-top-color: #f97316;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    p { margin: 0 0 10px; color: #a1a1aa; font-size: 14px; }
+    .links { display: none; margin-top: 16px; gap: 8px; flex-direction: column; }
+    .links.show { display: flex; }
+    a.btn {
+      display: block;
+      padding: 11px 14px;
+      border-radius: 10px;
+      text-decoration: none;
+      font-weight: 600;
+      color: #fff;
+      background: #262626;
+      border: 1px solid #333;
+    }
+    a.btn.primary { background: #16a34a; border-color: #16a34a; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">GEODOME <span>VPN</span></div>
+    <div class="spinner" id="sp"></div>
+    <p id="status">Подбираем быстрое зеркало…</p>
+    <div class="links" id="links"></div>
+  </div>
+  <script>
+    (function () {
+      var hash = window.location.hash || "";
+      var params = new URLSearchParams(window.location.search || "");
+      var rawTo = params.get("to") || "";
+      var safePath = "/";
+      if (rawTo && rawTo.charAt(0) === "/" && rawTo.charAt(1) !== "/" && rawTo.indexOf("\\") === -1) {
+        safePath = rawTo;
+      } else if (/(?:^#|[&])(?:tg_login|sub_token)=/.test(hash)) {
+        safePath = "/account";
+      }
+
+      var mirrors = [
+        { name: "Зеркало 1 (gdconnect.site)", origin: "https://gdconnect.site", probe: "https://gdconnect.site/import-probe" },
+        { name: "Основной сайт (geodome.site)", origin: "https://geodome.site", probe: "https://geodome.site/api/site/plans" },
+        { name: "Зеркало 2 (mygeodome.site)", origin: "https://mygeodome.site", probe: "https://mygeodome.site/import-probe" }
+      ];
+
+      var statusEl = document.getElementById("status");
+      var linksEl = document.getElementById("links");
+      var spEl = document.getElementById("sp");
+      var redirected = false;
+
+      function targetUrl(origin) {
+        return origin + safePath + hash;
+      }
+
+      function renderFallback() {
+        spEl.style.display = "none";
+        statusEl.textContent = "Автовыбор занял больше времени. Выберите зеркало:";
+        linksEl.innerHTML = "";
+        mirrors.forEach(function (m, i) {
+          var a = document.createElement("a");
+          a.className = "btn" + (i === 0 ? " primary" : "");
+          a.href = targetUrl(m.origin);
+          a.textContent = m.name;
+          linksEl.appendChild(a);
+        });
+        var tg = document.createElement("a");
+        tg.className = "btn";
+        tg.href = "https://t.me/GeoDomeVPN_bot";
+        tg.textContent = "Открыть бота в Telegram";
+        linksEl.appendChild(tg);
+        linksEl.classList.add("show");
+      }
+
+      function go(origin) {
+        if (redirected) return;
+        redirected = true;
+        statusEl.textContent = "Переходим…";
+        window.location.replace(targetUrl(origin));
+      }
+
+      if (typeof fetch !== "function") {
+        renderFallback();
+        return;
+      }
+
+      var controllers = [];
+      var settled = 0;
+
+      function onFail() {
+        settled += 1;
+        if (!redirected && settled >= mirrors.length) {
+          renderFallback();
+        }
+      }
+
+      mirrors.forEach(function (m) {
+        var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        if (ctrl) controllers.push(ctrl);
+        var timer = setTimeout(function () {
+          if (ctrl) ctrl.abort();
+        }, 2500);
+        fetch(m.probe + "?t=" + Date.now(), {
+          method: "GET",
+          mode: "no-cors",
+          cache: "no-store",
+          signal: ctrl ? ctrl.signal : undefined
+        })
+          .then(function () {
+            clearTimeout(timer);
+            if (!redirected) {
+              controllers.forEach(function (c) {
+                try { c.abort(); } catch (_) {}
+              });
+              go(m.origin);
+            }
+          })
+          .catch(function () {
+            clearTimeout(timer);
+            onFail();
+          });
+      });
+
+      setTimeout(function () {
+        if (!redirected) renderFallback();
+      }, 2800);
+    })();
+  </script>
+</body>
+</html>
